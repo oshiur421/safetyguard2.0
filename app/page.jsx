@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { getSocket } from '../lib/socket';
-import { DHAKA, fmtDist, getDistanceMeters } from '../lib/geo';
+import { DHAKA, findNearestPoliceLocal, fmtDist, getDistanceMeters } from '../lib/geo';
 
 const SosMap = dynamic(() => import('../components/SosMap'), { ssr: false });
 
@@ -112,6 +112,8 @@ export default function HomePage() {
     }
     if (police !== undefined) {
       setNearestPolice(police);
+    } else if (lat != null && lng != null && !getSocket()?.connected) {
+      setNearestPolice(findNearestPoliceLocal(lat, lng));
     }
   }
 

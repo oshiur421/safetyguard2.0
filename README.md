@@ -34,11 +34,12 @@ The test connects with Socket.IO, emits `sos-location`, checks that `update-admi
 
 ## Deploy — read this first
 
-**Do NOT deploy to Vercel serverless.** Socket.IO keeps live alerts in server memory, and serverless functions do not share memory between requests. Deploy on a **long-running Node server** instead:
+**Do NOT deploy the Socket.IO server to Vercel serverless.** Vercel ignores `server.js` and serverless functions do not run persistent Socket.IO WebSockets or share in-memory `activeAlerts`. Deploy on a **long-running Node server** instead (or host `server.js` on Render and point Vercel's `NEXT_PUBLIC_SOCKET_URL` to your Render URL):
 
 | Platform | How |
 |---|---|
-| **Render** | New → Web Service → connect repo → Build `npm install && npm run build`, Start `npm start`. Set `NODE_ENV=production`, `CORS_ORIGIN=https://your-domain` in Environment. |
+| **Render (Recommended — single service)** | New → Web Service → connect repo → Build `npm install && npm run build`, Start `npm start`. Set `NODE_ENV=production`, `CORS_ORIGIN=https://your-domain` in Environment. |
+| **Vercel Frontend + Render Backend** | Deploy `server.js` on Render with `CORS_ORIGIN=https://your-vercel-app.vercel.app`, then set `NEXT_PUBLIC_SOCKET_URL=https://your-render-app.onrender.com` in Vercel Environment Variables and redeploy. |
 | **Railway** | New Project → deploy repo → Build `npm run build`, Start `npm start`, set the same env vars. `PORT` is provided automatically. |
 | **Fly.io** | `fly launch` → `fly deploy`. |
 | **VPS (Ubuntu)** | `npm install && npm run build`, `npm start` behind nginx, or `pm2 start server.js -- --production`. |

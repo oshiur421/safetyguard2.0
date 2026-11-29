@@ -11,6 +11,8 @@ export default function AdminPage() {
   const [alerts, setAlerts] = useState({});
   const [followedUserId, setFollowedUserId] = useState(null);
   const [flyTarget, setFlyTarget] = useState(null);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [connectionTimedOut, setConnectionTimedOut] = useState(false);
   const [, setTick] = useState(0);
 
   const knownAlertIdsRef = useRef(new Set());
@@ -77,22 +79,35 @@ export default function AdminPage() {
     }
 
     function joinAdminRoom() {
+      setSocketConnected(true);
+      setConnectionTimedOut(false);
       socket.emit('join-admin');
+    }
+
+    function handleDisconnect() {
+      setSocketConnected(false);
     }
 
     socket.on('initial-data', handleInitialData);
     socket.on('update-admin', handleUpdateAdmin);
     socket.on('connect', joinAdminRoom);
+    socket.on('disconnect', handleDisconnect);
 
     if (socket.connected) {
       joinAdminRoom();
     }
 
+    const offlineTimer = setTimeout(() => {
+      if (!socket.connected) setConnectionTimedOut(true);
+    }, 4000);
+
     return () => {
+      clearTimeout(offlineTimer);
       socket.emit('leave-admin');
       socket.off('initial-data', handleInitialData);
       socket.off('update-admin', handleUpdateAdmin);
       socket.off('connect', joinAdminRoom);
+      socket.off('disconnect', handleDisconnect);
     };
   }, []);
 
@@ -128,6 +143,17 @@ export default function AdminPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+            {!socketConnected && connectionTimedOut && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200 space-y-1">
+                <p className="font-bold text-amber-300">⚠️ Live Socket server disconnected</p>
+                <p className="text-amber-200/80 leading-relaxed">
+                  Real-time SOS alerts require the long-running Node.js server (
+                  <code className="text-white">server.js</code>) on Render/Railway/VPS or{' '}
+                  <code className="text-white">NEXT_PUBLIC_SOCKET_URL</code> pointing to it.
+                  Vercel serverless alone does not run Socket.IO.
+                </p>
+              </div>
+            )}
             {!entries.length ? (
               <div className="flex flex-col items-center justify-center h-full text-center opacity-70">
                 <p className="text-4xl mb-2">🛡️</p>
