@@ -1,0 +1,95 @@
+{
+  "_note": "APPROXIMATE sample coordinates for Dhaka with DMP Duty Officer contact numbers. Verify exact coordinates and phone numbers before production use. In an emergency always call 999.",
+  "stations": [
+    {
+      "lat": 23.7465,
+      "lng": 90.374,
+      "name": "Dhanmondi Police Station",
+      "phone": "01320-039555"
+    },
+    {
+      "lat": 23.806,
+      "lng": 90.366,
+      "name": "Mirpur Police Station",
+      "phone": "01320-041129"
+    },
+    {
+      "lat": 23.7925,
+      "lng": 90.414,
+      "name": "Gulshan Police Station",
+      "phone": "01320-041479"
+    },
+    {
+      "lat": 23.7935,
+      "lng": 90.4045,
+      "name": "Banani Police Station",
+      "phone": "01320-041619"
+    },
+    {
+      "lat": 23.733,
+      "lng": 90.417,
+      "name": "Motijheel Police Station",
+      "phone": "01320-040167"
+    },
+    {
+      "lat": 23.875,
+      "lng": 90.4,
+      "name": "Uttara West Police Station",
+      "phone": "01320-041824"
+    },
+    {
+      "lat": 23.87,
+      "lng": 90.42,
+      "name": "Uttara East Police Station",
+      "phone": "01320-041796"
+    },
+    {
+      "lat": 23.762,
+      "lng": 90.391,
+      "name": "Tejgaon Police Station",
+      "phone": "01320-040809"
+    },
+    {
+      "lat": 23.765,
+      "lng": 90.355,
+      "name": "Mohammadpur Police Station",
+      "phone": "01320-040865"
+    },
+    {
+      "lat": 23.737,
+      "lng": 90.403,
+      "name": "Ramna Police Station",
+      "phone": "01320-039499"
+    },
+    {
+      "lat": 23.738,
+      "lng": 90.395,
+      "name": "Shahbagh Police Station",
+      "phone": "01320-039527"
+    },
+    {
+      "lat": 23.71,
+      "lng": 90.435,
+      "name": "Jatrabari Police Station",
+      "phone": "01320-040516"
+    },
+    {
+      "lat": 23.713,
+      "lng": 90.401,
+      "name": "Kotwali Police Station",
+      "phone": "01320-039816"
+    },
+    {
+      "lat": 23.78,
+      "lng": 90.425,
+      "name": "Badda Police Station",
+      "phone": "01320-041507"
+    },
+    {
+      "lat": 23.824,
+      "lng": 90.362,
+      "name": "Pallabi Police Station",
+      "phone": "01320-041185"
+    }
+  ]
+}
