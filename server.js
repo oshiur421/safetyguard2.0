@@ -4,7 +4,7 @@
  * Live SOS location sharing + admin response dashboard.
  *
  * Single-process architecture (safe for Render / Railway / Fly.io / VPS):
- *  - Express serves REST endpoints (/api/health, /api/admin/*)
+ *  - Express serves REST endpoints (/api/health)
  *  - Socket.IO handles real-time SOS tracking (activeAlerts in memory)
  *  - Next.js App Router handles all non-API page routes (/ and /admin)
  */
@@ -12,12 +12,10 @@
 
 require('dotenv').config();
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
-const cookieParser = require('cookie-parser');
 const express = require('express');
 const next = require('next');
 const { Server } = require('socket.io');
@@ -26,81 +24,13 @@ const { Server } = require('socket.io');
 const PORT = Number(process.env.PORT || 3000);
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const dev = !process.argv.includes('--production') && NODE_ENV !== 'production';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 const CORS_ORIGIN = (process.env.CORS_ORIGIN || '*').trim();
-const ADMIN_COOKIE = 'sg_admin';
-const ADMIN_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-
-if (ADMIN_PASSWORD === 'admin123') {
-  console.warn(
-    '[warn] ADMIN_PASSWORD is still the dev default. Set a strong ' +
-      'ADMIN_PASSWORD in .env before any real use.',
-  );
-}
-if (NODE_ENV === 'production' && ADMIN_PASSWORD === 'admin123') {
-  console.warn('[warn] Running in production with the default admin password!');
-}
 
 // Police stations (approximate sample data — verify before production).
 const policeData = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'data', 'police-stations.json'), 'utf8'),
 );
 const POLICE_STATIONS = policeData.stations || [];
-
-// ------------------------------------------------------------ admin auth ---
-// Issued tokens live in memory; a restart logs every admin out.
-const adminTokens = new Set();
-
-function hashPassword(pw) {
-  return crypto.createHash('sha256').update(String(pw)).digest();
-}
-
-// Constant-time comparison so password checking does not leak by timing.
-function passwordMatches(candidate) {
-  const a = hashPassword(candidate);
-  const b = hashPassword(ADMIN_PASSWORD);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-function isAdminRequest(req) {
-  const token = req.cookies && req.cookies[ADMIN_COOKIE];
-  return Boolean(token) && adminTokens.has(token);
-}
-
-function issueAdminToken(res) {
-  const token = crypto.randomBytes(32).toString('hex');
-  adminTokens.add(token);
-  // Token is httpOnly: frontend JavaScript can never read it.
-  res.cookie(ADMIN_COOKIE, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: NODE_ENV === 'production',
-    maxAge: ADMIN_TOKEN_TTL_MS,
-    path: '/',
-  });
-  // Expire the token server-side too.
-  setTimeout(() => adminTokens.delete(token), ADMIN_TOKEN_TTL_MS).unref();
-  return token;
-}
-
-// Simple in-memory login rate limit: 5 failed attempts per IP per 15 min.
-const loginAttempts = new Map(); // ip -> { count, resetAt }
-function loginBlocked(ip) {
-  const now = Date.now();
-  const rec = loginAttempts.get(ip);
-  if (!rec) return false;
-  if (now > rec.resetAt) {
-    loginAttempts.delete(ip);
-    return false;
-  }
-  return rec.count >= 5;
-}
-function recordFailedLogin(ip) {
-  const now = Date.now();
-  const rec = loginAttempts.get(ip) || { count: 0, resetAt: now + 15 * 60 * 1000 };
-  rec.count += 1;
-  loginAttempts.set(ip, rec);
-}
 
 // ------------------------------------------------------------------ geo ---
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -135,7 +65,6 @@ const handle = nextApp.getRequestHandler();
 const app = express();
 app.disable('x-powered-by'); // do not advertise the stack
 app.use('/api', express.json({ limit: '16kb' }));
-app.use(cookieParser());
 
 // Small set of security headers (helmet-style, no extra dependency).
 app.use((req, res, nextFn) => {
@@ -161,34 +90,6 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.post('/api/admin/login', (req, res) => {
-  const ip = req.ip || 'unknown';
-  if (loginBlocked(ip)) {
-    return res
-      .status(429)
-      .json({ ok: false, error: 'Too many attempts. Try again in 15 minutes.' });
-  }
-  const { password } = req.body || {};
-  if (typeof password !== 'string' || !passwordMatches(password)) {
-    recordFailedLogin(ip);
-    return res.status(401).json({ ok: false, error: 'Incorrect password.' });
-  }
-  loginAttempts.delete(ip);
-  issueAdminToken(res);
-  return res.json({ ok: true });
-});
-
-app.get('/api/admin/status', (req, res) => {
-  res.json({ authenticated: isAdminRequest(req) });
-});
-
-app.post('/api/admin/logout', (req, res) => {
-  const token = req.cookies && req.cookies[ADMIN_COOKIE];
-  if (token) adminTokens.delete(token);
-  res.clearCookie(ADMIN_COOKIE, { path: '/' });
-  res.json({ ok: true });
-});
-
 app.get('/api/*', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // All non-API page routes are handled by Next.js App Router (/ and /admin).
@@ -204,8 +105,6 @@ const io = new Server(server, {
 });
 
 function broadcastToAdmins() {
-  // Only admin sockets get the full picture; a normal user must never
-  // see other people's SOS alerts.
   for (const [, sock] of io.sockets.sockets) {
     if (sock.data.isAdmin) sock.emit('update-admin', activeAlerts);
   }
@@ -226,17 +125,19 @@ function validSosPayload(d) {
 }
 
 io.on('connection', (socket) => {
-  // Admin check for sockets: the httpOnly cookie is sent by the browser
-  // automatically on same-origin connections.
-  const cookieHeader = socket.handshake.headers.cookie || '';
-  const match = cookieHeader.match(new RegExp(`${ADMIN_COOKIE}=([^;]+)`));
-  socket.data.isAdmin = Boolean(match && adminTokens.has(match[1]));
-  if (socket.data.isAdmin) socket.join('admins');
+  socket.data.isAdmin = false;
+  socket.emit('initial-data', {});
 
-  // Admins get the current alerts on connect; everyone else gets an
-  // empty object (their own entry arrives with update-admin after they
-  // send their first sos-location).
-  socket.emit('initial-data', socket.data.isAdmin ? activeAlerts : {});
+  socket.on('join-admin', () => {
+    socket.data.isAdmin = true;
+    socket.join('admins');
+    socket.emit('initial-data', activeAlerts);
+  });
+
+  socket.on('leave-admin', () => {
+    socket.data.isAdmin = false;
+    socket.leave('admins');
+  });
 
   // Per-socket rate limit: at most ~2 location updates per second.
   let lastSosAt = 0;

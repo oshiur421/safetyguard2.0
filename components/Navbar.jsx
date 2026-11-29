@@ -9,30 +9,23 @@ export default function Navbar() {
   const pathname = usePathname();
   const isAdmin = pathname === '/admin';
   const [socketConnected, setSocketConnected] = useState(false);
-  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
 
   useEffect(() => {
     if (!isAdmin) return;
 
     const socket = getSocket();
-    if (socket) {
-      setSocketConnected(socket.connected);
-      const onConnect = () => setSocketConnected(true);
-      const onDisconnect = () => setSocketConnected(false);
-      socket.on('connect', onConnect);
-      socket.on('disconnect', onDisconnect);
+    if (!socket) return;
 
-      const onAuthChange = (e) => {
-        setAdminAuthenticated(Boolean(e?.detail?.authenticated));
-      };
-      window.addEventListener('sg-admin-auth', onAuthChange);
+    setSocketConnected(socket.connected);
+    const onConnect = () => setSocketConnected(true);
+    const onDisconnect = () => setSocketConnected(false);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
 
-      return () => {
-        socket.off('connect', onConnect);
-        socket.off('disconnect', onDisconnect);
-        window.removeEventListener('sg-admin-auth', onAuthChange);
-      };
-    }
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+    };
   }, [isAdmin]);
 
   return (
@@ -97,15 +90,6 @@ export default function Navbar() {
             >
               ← Public site
             </Link>
-            {adminAuthenticated && (
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new Event('sg-admin-logout'))}
-                className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-              >
-                Logout
-              </button>
-            )}
           </div>
         )}
       </nav>
