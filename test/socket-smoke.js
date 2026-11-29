@@ -7,13 +7,11 @@
  *   3. Optionally:       PORT=4000 node test/socket-smoke.js
  *
  * What it proves:
- *   - Socket.IO connects on a long-running Node server (this is exactly
- *     what FAILED on the old Vercel serverless deploy: polling returned
- *     "Session ID unknown" and the client timed out).
+ *   - Socket.IO connects on a long-running Node server.
  *   - Emitting 'sos-location' gets an 'update-admin' back containing
  *     the sender's own entry with a nearestPolice computed by the server.
  *   - A second point grows pathHistory / distanceTraveled.
- *   - 'stop-sos' removes the alert (next update-admin is empty).
+ *   - 'stop-sos' removes the alert from activeAlerts (verified via an admin socket).
  *
  * Exit code 0 = pass, 1 = fail.
  */
@@ -39,7 +37,6 @@ const timer = setTimeout(() => {
 
 let sawOwnEntry = false;
 let sawSecondPoint = false;
-let sawEmptyAfterStop = false;
 let step = 0;
 
 socket.on('connect', () => {
@@ -60,33 +57,54 @@ socket.on('update-admin', (data) => {
   if (step === 1 && entry) {
     sawOwnEntry = true;
     check('update-admin contains own entry', true);
-    check('nearestPolice present', Boolean(entry.nearestPolice && entry.nearestPolice.name),
-      entry.nearestPolice ? `${entry.nearestPolice.name} (${entry.nearestPolice.distanceMeters} m)` : 'none');
-    check('startLocation recorded', Boolean(entry.startLocation && entry.startLocation.lat === 23.8103),
-      JSON.stringify(entry.startLocation));
-    check('pathHistory starts with 1 point', Array.isArray(entry.pathHistory) && entry.pathHistory.length === 1);
+    check(
+      'nearestPolice present',
+      Boolean(entry.nearestPolice && entry.nearestPolice.name),
+      entry.nearestPolice
+        ? `${entry.nearestPolice.name} (${entry.nearestPolice.distanceMeters} m)`
+        : 'none',
+    );
+    check(
+      'startLocation recorded',
+      Boolean(entry.startLocation && entry.startLocation.lat === 23.8103),
+      JSON.stringify(entry.startLocation),
+    );
+    check(
+      'pathHistory starts with 1 point',
+      Array.isArray(entry.pathHistory) && entry.pathHistory.length === 1,
+    );
     // Second point ~130 m away: trail + distance must grow.
     // Wait 700 ms: the server rate-limits sos-location to 2/sec.
     step = 2;
-    setTimeout(() => socket.emit('sos-location', {
-      name: 'Smoke Test', gender: 'Female', phone: 'N/A',
-      lat: 23.8112, lng: 90.4134, speed: 12.5,
-    }), 700);
-  } else if (step === 2 && entry && Array.isArray(entry.pathHistory) && entry.pathHistory.length >= 2) {
+    setTimeout(
+      () =>
+        socket.emit('sos-location', {
+          name: 'Smoke Test',
+          gender: 'Female',
+          phone: 'N/A',
+          lat: 23.8112,
+          lng: 90.4134,
+          speed: 12.5,
+        }),
+      700,
+    );
+  } else if (
+    step === 2 &&
+    entry &&
+    Array.isArray(entry.pathHistory) &&
+    entry.pathHistory.length >= 2
+  ) {
     sawSecondPoint = true;
     check('second point grows pathHistory', true, `${entry.pathHistory.length} pts`);
-    check('distanceTraveled > 0', (entry.distanceTraveled || 0) > 0,
-      Math.round(entry.distanceTraveled || 0) + ' m');
+    check(
+      'distanceTraveled > 0',
+      (entry.distanceTraveled || 0) > 0,
+      Math.round(entry.distanceTraveled || 0) + ' m',
+    );
     check('speed recorded', entry.speed === 12.5, String(entry.speed));
     step = 3;
     socket.emit('stop-sos');
-    // NOTE: after stop-sos the server only broadcasts to ADMIN sockets,
-    // so this (non-admin) test socket gets no further update-admin.
-    // finish() below proves removal via /api/health instead.
-    setTimeout(finish, 1000);
-  } else if (step === 3) {
-    // Any further update-admin here would be unexpected; ignore it.
-    sawEmptyAfterStop = true;
+    setTimeout(finish, 800);
   }
 });
 
@@ -100,22 +118,40 @@ socket.on('connect_error', (err) => {
   process.exit(1);
 });
 
+function verifyClearedViaAdmin() {
+  return new Promise((resolve) => {
+    const admin = io(URL, { transports: ['polling', 'websocket'], reconnection: false });
+    let joined = false;
+    admin.on('connect', () => {
+      joined = true;
+      admin.emit('join-admin');
+    });
+    admin.on('initial-data', (data) => {
+      if (!joined) return;
+      admin.disconnect();
+      resolve(Boolean(data && !data[socket.id]));
+    });
+    admin.on('connect_error', () => resolve(false));
+    setTimeout(() => {
+      admin.disconnect();
+      resolve(false);
+    }, 4000);
+  });
+}
+
 async function finish() {
   if (finish.done) return;
   finish.done = true;
   clearTimeout(timer);
-  // Independent check: /api/health must report 0 active alerts now.
-  try {
-    const res = await fetch(`${URL}/api/health`);
-    const health = await res.json();
-    check('health reports 0 active alerts after stop-sos', health.activeAlerts === 0,
-      'activeAlerts=' + health.activeAlerts);
-  } catch (e) {
-    check('health reports 0 active alerts after stop-sos', false, e.message);
-  }
+
+  const cleared = await verifyClearedViaAdmin();
+  check('admin sees alert removed after stop-sos', cleared);
   check('own entry seen', sawOwnEntry);
   check('second point seen', sawSecondPoint);
-  console.log(failures === 0 ? '\nSMOKE TEST PASSED' : `\nSMOKE TEST FAILED (${failures} failure(s))`);
+
+  console.log(
+    failures === 0 ? '\nSMOKE TEST PASSED' : `\nSMOKE TEST FAILED (${failures} failure(s))`,
+  );
   socket.disconnect();
   process.exit(failures === 0 ? 0 : 1);
 }

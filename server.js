@@ -4,9 +4,9 @@
  * Live SOS location sharing + admin response dashboard.
  *
  * Single-process architecture (safe for Render / Railway / Fly.io / VPS):
- *  - Express serves REST endpoints (/api/health)
+ *  - Express serves HTTP + security headers and delegates pages to Next.js
  *  - Socket.IO handles real-time SOS tracking (activeAlerts in memory)
- *  - Next.js App Router handles all non-API page routes (/ and /admin)
+ *  - Next.js App Router handles all page routes (/ and /admin)
  */
 'use strict';
 
@@ -79,20 +79,9 @@ app.use((req, res, nextFn) => {
 const activeAlerts = {};
 
 // ---------------------------------------------------------------- routes ---
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'safetyguard',
-    uptimeSeconds: Math.round(process.uptime()),
-    activeAlerts: Object.keys(activeAlerts).length,
-    policeStations: POLICE_STATIONS.length,
-    timestamp: new Date().toISOString(),
-  });
-});
-
 app.get('/api/*', (req, res) => res.status(404).json({ error: 'Not found' }));
 
-// All non-API page routes are handled by Next.js App Router (/ and /admin).
+// All page routes are handled by Next.js App Router (/ and /admin).
 app.all('*', (req, res) => handle(req, res));
 
 // ------------------------------------------------------- socket handlers ---
@@ -223,7 +212,6 @@ nextApp
       console.log(`SafetyGuard (${dev ? 'dev' : 'production'}) running at http://localhost:${PORT}`);
       console.log(`  User view:  http://localhost:${PORT}/`);
       console.log(`  Admin:      http://localhost:${PORT}/admin`);
-      console.log(`  Health:     http://localhost:${PORT}/api/health`);
       console.log(`  Police stations loaded: ${POLICE_STATIONS.length}`);
     });
   })

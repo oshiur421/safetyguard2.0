@@ -30,7 +30,7 @@ npm start
 npm test
 ```
 
-The test connects with Socket.IO, emits `sos-location`, checks that `update-admin` comes back with a server-computed `nearestPolice`, sends a second point and checks the trail/distance grow, then `stop-sos` and checks `/api/health` reports 0 active alerts. Exit code 0 = pass.
+The test connects with Socket.IO, emits `sos-location`, checks that `update-admin` comes back with a server-computed `nearestPolice`, sends a second point and checks the trail/distance grow, then emits `stop-sos` and verifies via an admin socket (`join-admin`) that the alert is removed. Exit code 0 = pass.
 
 ## Deploy — read this first
 
